@@ -1,0 +1,22 @@
+{
+  "input_workbook": "data/sample_flight_bookings.xlsx",
+  "input_sheet": "FlightBookings",
+  "output_directory": "output",
+  "dry_run": true,
+  "smtp": {
+    "host_env": "TRAVELTECH_SMTP_HOST",
+    "port": 587,
+    "username_env": "TRAVELTECH_SMTP_USER",
+    "password_env": "TRAVELTECH_SMTP_PASSWORD",
+    "sender_env": "TRAVELTECH_FROM_EMAIL",
+    "use_ssl": false,
+    "starttls": true,
+    "timeout_seconds": 30,
+    "max_retries": 3
+  },
+  "email": {
+    "cc": [],
+    "bcc": [],
+    "subject_template": "Flight confirmation {booking_reference}: {origin} to {destination}"
+  }
+}

@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+output/logs/*.log
+output/ProcessedFlightBookings_*.xlsx
+build/
+qa/
+TravelTech_RPA_Debugging_Presentation/
+*.inspect.ndjson

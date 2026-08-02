@@ -1,0 +1,118 @@
+TRAVELTECH SOLUTIONS - CORRECTED AND OPTIMIZED RPA PSEUDOCODE
+
+PURPOSE
+Process flight-booking records from Excel, validate every transaction, create a
+non-destructive results workbook, and send a passenger-specific confirmation
+only for valid records whose BookingStatus is CONFIRMED.
+
+1. INITIALIZATION AND CONFIGURATION
+    Generate RunID
+    Load ConfigFile
+        InputWorkbookPath
+        InputSheetName
+        OutputDirectory
+        DryRun flag
+        SMTP non-secret settings
+        Environment-variable names for SMTP host, username, password, and sender
+        Optional CC/BCC lists and dynamic subject template
+
+    Validate ConfigFile exists and contains required keys
+    Resolve relative paths from ConfigFile directory
+    Initialize:
+        TotalConfirmedAmount = 0.00
+        SeenBookingReferences = empty set
+        ValidBookings = empty list
+        Exceptions = empty list
+        RunMetrics = zeros
+    Start structured log with timestamp and RunID
+
+2. EXCEL INPUT
+    Validate InputWorkbookPath exists
+    Open workbook by configured path (do not launch Excel by executable path)
+    Validate InputSheetName exists
+    Read the worksheet's populated rows dynamically
+    Validate required headers:
+        BookingReference, PassengerName, Email, FlightNumber, DepartureDate,
+        Origin, Destination, BookingStatus, TotalAmount, Currency
+    If workbook, sheet, or required columns are invalid:
+        Log detailed fatal error
+        Stop safely with nonzero result code
+
+3. TRANSACTION VALIDATION
+    For Each nonblank data row:
+        Record SourceRow number
+        Validate required text fields are populated
+        Validate Email format
+        Validate BookingStatus is supported
+        Validate DepartureDate can be parsed
+        Convert TotalAmount to decimal inside guarded conversion
+        Validate TotalAmount is finite and nonnegative
+        Check BookingReference against SeenBookingReferences
+
+        If any validation fails:
+            Add SourceRow, BookingReference, and exact reasons to Exceptions
+            Increment InvalidRecords
+            Continue to next row
+        Else:
+            Add BookingReference to SeenBookingReferences
+            Add normalized booking to ValidBookings
+            Increment ValidRecords
+
+    Sort ValidBookings by numeric TotalAmount descending
+
+4. CONFIRMATION EMAIL
+    For Each ValidBooking:
+        If BookingStatus is not CONFIRMED:
+            Set EmailDeliveryStatus = "Not sent - status <status>"
+            Continue
+
+        Add TotalAmount to TotalConfirmedAmount
+        Build dynamic subject using BookingReference and route
+        Build plain-text and HTML bodies with passenger, flight, route,
+        departure, amount, and currency
+        Escape passenger-provided text before HTML formatting
+        Add configured CC/BCC values only when present
+
+        If DryRun = True:
+            Do not connect to SMTP
+            Log prepared confirmation without credentials
+            Set EmailDeliveryStatus = "Dry run - prepared"
+        Else:
+            Read credentials from approved environment variables or vault
+            Connect with TLS/SSL and a timeout
+            Try sending up to MaxRetries using exponential backoff
+            If successful:
+                Set EmailDeliveryStatus = "Sent"
+            If all retries fail:
+                Set EmailDeliveryStatus = "Failed - <exception type>"
+                Log booking reference, attempt count, and exception type
+                Continue processing remaining bookings
+
+5. EXCEL OUTPUT
+    Create timestamped output filename; never overwrite input or prior results
+    Create ProcessedBookings sheet with normalized data and delivery status
+    Create Exceptions sheet with transaction-level validation reasons
+    Create RunSummary sheet with counts, RunID, completion time, and total amount
+    Apply headers, filters, freeze panes, dates, and numeric formatting
+    Sanitize untrusted text that could be interpreted as an Excel formula
+    Save output and verify operation completed
+
+6. COMPLETION AND ERROR BOUNDARIES
+    Log final counts:
+        rows read, valid, invalid, duplicates, confirmations eligible,
+        emails sent/prepared/failed, TotalConfirmedAmount, output filename
+    Return 0 when processing completes without email failures
+    Return 1 when output is produced but one or more email sends fail
+    Return 2 for configuration or workbook-structure failures
+    Return 3 for an unexpected fatal exception
+
+KEY OPTIMIZATIONS
+    - Dynamic used-row reading replaces A1:C100.
+    - One workbook read and one output write reduce application interactions.
+    - Invalid rows are isolated instead of crashing or silently contaminating totals.
+    - Duplicate references prevent repeated confirmations.
+    - Numeric sorting occurs only after validation and conversion.
+    - Timestamped output eliminates destructive overwrites.
+    - Dry-run mode enables safe testing without sending email.
+    - TLS, secret injection, timeouts, and retries improve email security/reliability.
+    - Structured transaction logging makes failures traceable by RunID and row.
